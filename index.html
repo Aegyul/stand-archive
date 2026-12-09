@@ -245,6 +245,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
 .battle-page .battle-panel+.battle-panel{margin-top:16px;padding-top:14px;border-top:1px solid #2b324580}
 .battle-page p{line-height:1.95}
+
+/* Persistent page navigation outside the scrolling article */
+#battlePageTools{flex:none;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;margin:0;padding:10px 19px;border-top:0;border-bottom:1px solid var(--stroke);background:var(--surface);min-width:0}
+#battlePageTools select{flex:1 1 0;min-width:0;width:0;min-height:38px;text-overflow:ellipsis}
+#battlePageTools button{flex:none;white-space:nowrap}
+@media(max-width:700px){
+ #battlePageTools{padding:8px 12px;gap:6px}
+ #battlePageTools select,#battlePageTools button{min-height:44px}
+}
 </style></head><body>
 <header class="site-header"><div class="shell nav"><div class="logo">STAND <i>ARCHIVE</i><span style="color:#8789a5"> / 01</span></div><div class="nav-side"><span class="tiny">ORIGINAL STAND ENCYCLOPEDIA</span><button class="pill cast-launch" id="castOpen" type="button" aria-haspopup="dialog">인물 · 진영</button><button class="pill battle-launch" id="battleOpen" type="button" aria-haspopup="dialog">전투 기록</button><button class="pill" id="exportBtnTop">데이터 내보내기 ↗</button></div></div></header>
 <main class="shell"><section class="hero"><div class="eyebrow">PERSONAL STAND ENCYCLOPEDIA · VOL. 01</div><h1>능력에는<br><em>반드시 규칙이 있다.</em></h1><p class="lead">직접 만든 오리지널 스탠드를 한곳에 정리한 도감. 스탠드의 능력과 약점, 원작식 유형, 육각형 파라미터를 살펴볼 수 있습니다.</p><div class="metrics"><div class="metric"><strong id="totalCount">19</strong><span>등록된 스탠드</span></div><div class="metric"><strong id="typeCount">6</strong><span>분류 카테고리</span></div><div class="metric"><strong>6</strong><span>능력 파라미터</span></div></div></section>
@@ -522,8 +531,9 @@ $('castImportFile').addEventListener('change',async e=>{
   </aside>
   <div class="battle-pane">
    <div class="battle-pane-head"><button type="button" id="battleBack">‹ 목록</button><span class="battle-pane-label">선택한 전투</span><div class="battle-pane-actions"><button type="button" id="battleEdit">수정</button><button type="button" id="battleDelete">삭제</button></div></div>
+   <div class="battle-controls" id="battlePageTools" hidden><select id="battleJump" aria-label="페이지 이동"></select><button type="button" id="battleTop">맨 위로</button></div>
    <div class="battle-scroll" id="battleScroll" tabindex="0" aria-label="전투 기록 본문">
-  <article class="battle-reader" id="battleReader"><h3 id="battleTitle"></h3><div id="battleMeta" class="battle-meta"></div><div id="battleEdition" class="battle-edition"></div><div class="battle-controls" id="battlePageTools" hidden><select id="battleJump" aria-label="페이지 이동"></select><button type="button" id="battleTop">맨 위로</button></div><div id="battleBody"></div></article>
+  <article class="battle-reader" id="battleReader"><h3 id="battleTitle"></h3><div id="battleMeta" class="battle-meta"></div><div id="battleEdition" class="battle-edition"></div><div id="battleBody"></div></article>
   <form class="battle-edit" id="battleForm" hidden>
    <label>제목<input id="battleEditTitle" maxlength="180" required></label>
    <label>대결 구도<input id="battleEditMatch" maxlength="350"></label>
@@ -558,7 +568,7 @@ function persist(next){try{localStorage.setItem(KEY,JSON.stringify(next));state=
 function el(tag,txt,cls){const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x}
 function allowLeave(){return !dirty||confirm('저장하지 않은 수정 내용을 버릴까요?')}
 function setView(view){dialog.dataset.battleView=view}
-function setEditMode(on){form.hidden=!on;reader.hidden=on;for(const id of ['battleNew','battleEdit','battleDelete','battleImport','battleOrder'])$(id).disabled=on;sceneList.inert=on;if(on){reordering=false;setView('reader');renderList()}}
+function setEditMode(on){form.hidden=!on;reader.hidden=on;if(on)$('battlePageTools').hidden=true;for(const id of ['battleNew','battleEdit','battleDelete','battleImport','battleOrder'])$(id).disabled=on;sceneList.inert=on;if(on){reordering=false;setView('reader');renderList()}}
 function clearDrag(){dragId='';for(const row of sceneList.children)row.classList.remove('dragging','drop-before','drop-after')}
 function renderList(){
  const records=list(),y=sceneList.scrollTop;sceneList.replaceChildren();
@@ -600,6 +610,7 @@ function render(reset=true){
   flush();$('battlePageTools').hidden=!pages;if(pages){jump.selectedIndex=0}
  }else $('battlePageTools').hidden=true;
  if(reset)scroll.scrollTop=0;
+ syncBattlePage();
 }
 function begin(r){editing=r?.id||('battle-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));for(const [k,id] of Object.entries({title:'battleEditTitle',matchup:'battleEditMatch',era:'battleEditEra',edition:'battleEditEdition',status:'battleEditStatus',body:'battleEditBody'}))$(id).value=r?.[k]||'';dirty=false;setEditMode(true);scroll.scrollTop=0;$('battleEditTitle').focus()}
 $('battleOpen').addEventListener('click',()=>{reordering=false;setView('list');render();dialog.showModal();scroll.scrollTop=0});
@@ -608,8 +619,20 @@ dialog.addEventListener('cancel',e=>{if(!allowLeave())e.preventDefault();else di
 $('battleOrder').addEventListener('click',()=>{reordering=!reordering;clearDrag();renderList();notice(reordering?'순서를 바꾸면 즉시 저장됩니다.':'전투 순서 변경을 마쳤습니다.')});
 $('battleBack').addEventListener('click',()=>{if(allowLeave()){reordering=false;render();setView('list')}});
 
-$('battleJump').addEventListener('change',()=>{const x=$( $('battleJump').value);if(x)x.scrollIntoView({block:'start',behavior:'auto'})});
-$('battleTop').addEventListener('click',()=>{scroll.scrollTop=0});
+function syncBattlePage(){
+ const tools=$('battlePageTools'),jump=$('battleJump');
+ if(tools.hidden||reader.hidden||!jump.options.length||!scroll.clientHeight)return;
+ const sections=$('battleBody').querySelectorAll('.battle-page');
+ const top=scroll.getBoundingClientRect().top+scroll.clientTop+16;
+ let index=0;
+ for(let i=0;i<sections.length;i++){if(sections[i].getBoundingClientRect().top<=top)index=i;else break}
+ if(scroll.scrollTop>0&&scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-2)index=sections.length-1;
+ if(index>=0&&jump.selectedIndex!==index)jump.selectedIndex=index;
+}
+let battleScrollFrame=0;
+scroll.addEventListener('scroll',()=>{if(!battleScrollFrame)battleScrollFrame=requestAnimationFrame(()=>{battleScrollFrame=0;syncBattlePage()})},{passive:true});
+$('battleJump').addEventListener('change',()=>{const x=$($('battleJump').value);if(x){const top=scroll.scrollTop+x.getBoundingClientRect().top-scroll.getBoundingClientRect().top-scroll.clientTop-12;scroll.scrollTo({top:Math.max(0,top),behavior:'auto'});syncBattlePage()}});
+$('battleTop').addEventListener('click',()=>{scroll.scrollTop=0;syncBattlePage()});
 $('battleNew').addEventListener('click',()=>begin(null));
 $('battleEdit').addEventListener('click',()=>{const r=list().find(x=>x.id===active);if(r)begin(r)});
 form.addEventListener('input',()=>{dirty=true});
