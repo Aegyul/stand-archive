@@ -412,9 +412,10 @@ const defaults=[
 const standData=JSON.parse($('stand-data').textContent);
 const stands=new Map(standData.map(x=>[x.id,x.name]));
 stands.set('wonderwall','VIRTUAL INSANITY');
+const NO_STAND='__none__';
 // Apply only the requested cast-link correction, preserving all other character fields.
 function fixSikaStand(x){
- if(!x||typeof x!=='object')return x;
+ if(!x||typeof x!=='object'||x.standId===NO_STAND)return x;
  const name=String(x.characterName||'').normalize('NFKC').split('(')[0].replace(/\s/g,'');
  return name==='시카메카니크'&&x.standId!=='sikamikanico'?{...x,standId:'sikamikanico'}:x;
 }
@@ -424,15 +425,15 @@ try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(s
 if(!cast.some(x=>x.id==='enemy-land-ho'||(x.faction==='enemy'&&x.standId==='land-ho'))){cast.push({...defaults.find(x=>x.id==='enemy-land-ho')})}
 const bigCheeseProfile=defaults.find(x=>x.id==='team-big-cheese');
 const existingBigCheese=cast.find(x=>x.id==='team-big-cheese'||x.standId==='big-cheese');
-if(existingBigCheese){existingBigCheese.faction='converted';existingBigCheese.role='조력자';existingBigCheese.standId='big-cheese';existingBigCheese.characterName=bigCheeseProfile.characterName;if(!existingBigCheese.notes)existingBigCheese.notes=bigCheeseProfile.notes}
+if(existingBigCheese){existingBigCheese.faction='converted';existingBigCheese.role='조력자';if(existingBigCheese.standId!==NO_STAND)existingBigCheese.standId='big-cheese';existingBigCheese.characterName=bigCheeseProfile.characterName;if(!existingBigCheese.notes)existingBigCheese.notes=bigCheeseProfile.notes}
 else cast.push({...bigCheeseProfile});
 const brainProfile=defaults.find(x=>x.id==='enemy-brain-stew');
 const existingBrain=cast.find(x=>x.id==='enemy-brain-stew'||x.standId==='brain-stew');
-if(existingBrain){existingBrain.characterName=brainProfile.characterName;existingBrain.standId='brain-stew';if(!existingBrain.notes)existingBrain.notes=brainProfile.notes}
+if(existingBrain){existingBrain.characterName=brainProfile.characterName;if(existingBrain.standId!==NO_STAND)existingBrain.standId='brain-stew';if(!existingBrain.notes)existingBrain.notes=brainProfile.notes}
 else cast.push({...brainProfile});
 const coolioProfile=defaults.find(x=>x.id==='other-bla-bla-bla');
 const existingCoolio=cast.find(x=>x.id==='other-bla-bla-bla'||x.standId==='bla-bla-bla');
-if(existingCoolio){existingCoolio.faction='other';existingCoolio.role='기타';existingCoolio.standId='bla-bla-bla';existingCoolio.characterName=coolioProfile.characterName;if(!existingCoolio.notes)existingCoolio.notes=coolioProfile.notes}
+if(existingCoolio){existingCoolio.faction='other';existingCoolio.role='기타';if(existingCoolio.standId!==NO_STAND)existingCoolio.standId='bla-bla-bla';existingCoolio.characterName=coolioProfile.characterName;if(!existingCoolio.notes)existingCoolio.notes=coolioProfile.notes}
 else cast.push({...coolioProfile});
 const ombranProfile=defaults.find(x=>x.id==='enemy-slim-shady');
 if(!cast.some(x=>x.id==='enemy-slim-shady'||x.standId==='slim-shady')) cast.push({...ombranProfile});
@@ -448,7 +449,7 @@ function sanitize(items){
   ids.add(id);
   const faction=['team','enemy','converted','other'].includes(x.faction)?x.faction:'team';
   const role=['주인공','조력자','적','기타'].includes(x.role)?x.role:(faction==='enemy'?'적':'조력자');
-  return {id,faction,role,standId:stands.has(x.standId)?x.standId:'',characterName:String(x.characterName||'').slice(0,80),notes:String(x.notes||'').slice(0,2000)};
+  return {id,faction,role,standId:(x.standId===NO_STAND||stands.has(x.standId))?x.standId:'',characterName:String(x.characterName||'').slice(0,80),notes:String(x.notes||'').slice(0,2000)};
  });
 }
 function save(){localStorage.setItem(KEY,JSON.stringify(cast))}
@@ -465,10 +466,10 @@ function render(){
   top.append(node('span','cast-role',(x.faction==='converted'?'적 → 조력자':x.faction==='other'?'기타 진영 · '+x.role:(x.faction==='enemy'?'적 진영 · ':'주인공 일행 · ')+x.role)));
   item.append(top);
   item.append(node('div','cast-name',x.characterName||'인물 이름 미정'));
-  item.append(node('div','cast-stand','『'+(stands.get(x.standId)||'스탠드 미정')+'』'));
+  item.append(node('div','cast-stand',x.standId===NO_STAND?'스탠드 없음':'『'+(stands.get(x.standId)||'스탠드 미정')+'』'));
   if(x.notes)item.append(node('p','cast-notes',x.notes));
   const actions=node('div','cast-entry-actions');
-  actions.append(btn('스탠드 상세',()=>{if(!x.standId)return;$('castDialog').close();document.dispatchEvent(new CustomEvent('stand-open-detail',{detail:x.standId}))}));
+  if(stands.has(x.standId))actions.append(btn('스탠드 상세',()=>{$('castDialog').close();document.dispatchEvent(new CustomEvent('stand-open-detail',{detail:x.standId}))}));
   actions.append(btn('편집',()=>edit(x.id)));
   actions.append(btn('삭제',()=>{if(!confirm('이 인물 설정을 삭제할까요? 스탠드 도감에서는 삭제되지 않습니다.'))return;cast=cast.filter(y=>y.id!==x.id);save();if(editing===x.id)hideEditor();render()},'danger'));
   item.append(actions);
@@ -478,7 +479,7 @@ function render(){
 function hideEditor(){$('castEditor').hidden=true;editing=null}
 function edit(id){
  editing=id===null?null:id;
- const x=id===null?{faction:view==='enemy'?'enemy':view==='converted'?'converted':view==='other'?'other':'team',role:view==='enemy'?'적':view==='other'?'기타':'조력자',standId:'',characterName:'',notes:''}:cast.find(y=>y.id===id);
+ const x=id===null?{faction:view==='enemy'?'enemy':view==='converted'?'converted':view==='other'?'other':'team',role:view==='enemy'?'적':view==='other'?'기타':'조력자',standId:NO_STAND,characterName:'',notes:''}:cast.find(y=>y.id===id);
  if(!x)return;
  $('castEditorTitle').textContent=id===null?'새 인물 추가':'인물 설정 편집';
  $('castFaction').value=x.faction;$('castRole').value=x.role;
@@ -489,7 +490,7 @@ function edit(id){
  $('castEditor').scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 [...stands].sort((a,b)=>a[1].localeCompare(b[1],'en')).forEach(([id,name])=>{const option=node('option',null,name);option.value=id;$('castStand').append(option)});
-const opt=node('option',null,'스탠드 미정');opt.value='';$('castStand').prepend(opt);
+$('castStand').prepend(new Option('없음',NO_STAND),new Option('스탠드 미정',''));
 $('castOpen').addEventListener('click',()=>{render();$('castDialog').showModal()});
 $('castClose').addEventListener('click',()=>$('castDialog').close());
 $('castDialog').addEventListener('click',e=>{if(e.target===$('castDialog'))$('castDialog').close()});
